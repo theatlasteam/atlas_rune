@@ -1,0 +1,4 @@
+/target
+/server/target
+/server/data
+.env

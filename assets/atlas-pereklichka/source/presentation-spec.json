@@ -1,0 +1,42 @@
+{
+  "brand": "Atlas",
+  "industry": "consumer-app",
+  "final": true,
+  "greyscale": false,
+  "brand_color": "#c9772e",
+  "tile_color": "#c9772e",
+  "brief": "Сохранить S-образную пластику двух реплик и довести выбранный знак для цифрового продукта.",
+  "adjectives": [
+    "Живой",
+    "Мягкий",
+    "Собранный"
+  ],
+  "nav": [
+    "Мессенджер",
+    "Возможности",
+    "Скачать"
+  ],
+  "criteria": "Раздельные формы, читаемый зазор, монохром и малые размеры.",
+  "concepts": [
+    {
+      "name": "Перекличка",
+      "symbol": "../svg/atlas-symbol-amber.svg",
+      "lockup": "../svg/atlas-horizontal-amber.svg",
+      "stacked": "../svg/atlas-stacked-amber.svg",
+      "symbol_on_tile": "../svg/atlas-symbol-white.svg",
+      "symbol_on_dark": "../svg/atlas-symbol-amber.svg",
+      "lockup_on_dark": "../svg/atlas-horizontal-white.svg",
+      "idea": "Две реплики складываются в один S-образный знак.",
+      "rationale": [
+        "Сохранён выбранный силуэт.",
+        "Внутренние повороты смягчены.",
+        "Основной акцент amber из палитры Atlas."
+      ]
+    }
+  ],
+  "recommendation": "Выбранная пользователем концепция.",
+  "next_steps": [
+    "Проверить на реальных экранах продукта.",
+    "Провести проверку товарных знаков перед внедрением."
+  ]
+}

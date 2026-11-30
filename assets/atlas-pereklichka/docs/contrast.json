@@ -1,0 +1,22 @@
+[
+  {
+    "foreground": "#c9772e",
+    "background": "#f7f5f1",
+    "ratio": 3.13
+  },
+  {
+    "foreground": "#c9772e",
+    "background": "#131110",
+    "ratio": 5.52
+  },
+  {
+    "foreground": "#fffaf3",
+    "background": "#c9772e",
+    "ratio": 3.28
+  },
+  {
+    "foreground": "#201c16",
+    "background": "#f7f5f1",
+    "ratio": 15.56
+  }
+]

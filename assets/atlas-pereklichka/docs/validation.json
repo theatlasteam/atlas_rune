@@ -1,0 +1,26 @@
+{
+  "svg": 29,
+  "png": 42,
+  "pdf": 4,
+  "ico_sizes": [
+    [
+      16,
+      16
+    ],
+    [
+      32,
+      32
+    ],
+    [
+      48,
+      48
+    ]
+  ],
+  "font_dependencies_in_svg": false,
+  "raster_images_in_pdf": false,
+  "limits": [
+    "No trademark clearance",
+    "No real-device integration test",
+    "RGB only, no print colour proof"
+  ]
+}

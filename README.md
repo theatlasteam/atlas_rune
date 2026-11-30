@@ -42,36 +42,18 @@
 
 ## Quick Start
 
-### Client
+<p align="center">
+  <img src="assets/code/quickstart.png" alt="Quick Start — Client & Server" width="680" />
+</p>
 
-```bash
-cargo run
-```
+## Headless Snapshots
 
-### Server
-
-```bash
-cd server
-# configure DATABASE_URL in .env
-cargo run
-```
-
-### Headless Snapshots
-
-Render any named scene headlessly to PNG:
-
-```bash
-cargo run -- --scene chat --snap chat.png
-cargo run -- --scene theme-editor --snap theme-editor.png
-```
-
----
+<p align="center">
+  <img src="assets/code/headless.png" alt="Headless Scene Snapshots" width="680" />
+</p>
 
 ## Project Layout
 
-```text
-.
-├── src/                # Rune client (screens, OKLCH theme engine, state, API/WS)
-├── assets/             # Fonts, screenshots & Atlas Pereklichka brand kit
-└── server/             # Rust/Axum backend & SQL migrations
-```
+<p align="center">
+  <img src="assets/code/layout.png" alt="Project Layout" width="680" />
+</p>

@@ -37,6 +37,25 @@ pub struct UserDto {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReactionDto {
+    pub emoji: String,
+    #[serde(default)]
+    pub user_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyPreviewDto {
+    pub id: String,
+    pub author_id: String,
+    #[serde(default = "default_plain")]
+    pub scheme: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MessageDto {
     pub id: String,
     pub chat_id: String,
@@ -48,6 +67,10 @@ pub struct MessageDto {
     #[serde(default)]
     pub sent_at: String,
     #[serde(default)]
+    pub reply_to: Option<ReplyPreviewDto>,
+    #[serde(default)]
+    pub reactions: Vec<ReactionDto>,
+    #[serde(default)]
     pub unlock_at: Option<String>,
     #[serde(default)]
     pub sealed: bool,
@@ -55,6 +78,27 @@ pub struct MessageDto {
     pub edited_at: Option<String>,
     #[serde(default)]
     pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderDto {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub chat_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionDto {
+    pub id: String,
+    #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub current: bool,
 }
 
 fn default_plain() -> String {
@@ -577,6 +621,60 @@ impl ApiClient {
         .await
     }
 
+    pub async fn create_group(
+        &self,
+        base: &str,
+        token: &str,
+        name: &str,
+        member_ids: &[String],
+    ) -> Result<ChatDto, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::POST,
+            "/api/chats",
+            Some(serde_json::json!({
+                "kind": "group",
+                "name": name,
+                "memberIds": member_ids,
+            })),
+        )
+        .await
+    }
+
+    pub async fn set_chat_muted(
+        &self,
+        base: &str,
+        token: &str,
+        chat_id: &str,
+        muted: bool,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::POST,
+            &format!("/api/chats/{chat_id}/mute"),
+            Some(serde_json::json!({ "muted": muted })),
+        )
+        .await
+    }
+
+    pub async fn clear_chat_history(
+        &self,
+        base: &str,
+        token: &str,
+        chat_id: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::DELETE,
+            &format!("/api/chats/{chat_id}/history"),
+            None,
+        )
+        .await
+    }
+
     pub async fn list_messages(
         &self,
         base: &str,
@@ -601,19 +699,170 @@ impl ApiClient {
         chat_id: &str,
         body: &str,
         client_tag: Option<String>,
+        reply_to_id: Option<&str>,
     ) -> Result<MessageDto, ApiError> {
         let mentions_compass = body.to_lowercase().contains("@compass");
+        let mut payload = serde_json::json!({
+            "scheme": "plain",
+            "body": body,
+            "clientTag": client_tag,
+            "mentionsCompass": mentions_compass,
+        });
+        if let Some(rid) = reply_to_id {
+            payload["replyToId"] = serde_json::Value::String(rid.to_string());
+        }
         self.request(
             base,
             Some(token),
             Method::POST,
             &format!("/api/chats/{chat_id}/messages"),
+            Some(payload),
+        )
+        .await
+    }
+
+    pub async fn edit_message(
+        &self,
+        base: &str,
+        token: &str,
+        message_id: &str,
+        body: &str,
+    ) -> Result<MessageDto, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::PATCH,
+            &format!("/api/messages/{message_id}"),
             Some(serde_json::json!({
                 "scheme": "plain",
                 "body": body,
-                "clientTag": client_tag,
-                "mentionsCompass": mentions_compass,
             })),
+        )
+        .await
+    }
+
+    pub async fn delete_message(
+        &self,
+        base: &str,
+        token: &str,
+        message_id: &str,
+    ) -> Result<MessageDto, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::DELETE,
+            &format!("/api/messages/{message_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn add_reaction(
+        &self,
+        base: &str,
+        token: &str,
+        message_id: &str,
+        emoji: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::POST,
+            &format!("/api/messages/{message_id}/reactions"),
+            Some(serde_json::json!({ "emoji": emoji })),
+        )
+        .await
+    }
+
+    pub async fn remove_reaction(
+        &self,
+        base: &str,
+        token: &str,
+        message_id: &str,
+        emoji: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        let encoded = urlencoding(emoji);
+        self.request(
+            base,
+            Some(token),
+            Method::DELETE,
+            &format!("/api/messages/{message_id}/reactions/{encoded}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn search_messages(
+        &self,
+        base: &str,
+        token: &str,
+        query: &str,
+    ) -> Result<Vec<MessageDto>, ApiError> {
+        let encoded = urlencoding(query);
+        self.request(
+            base,
+            Some(token),
+            Method::GET,
+            &format!("/api/messages/search?q={encoded}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn list_folders(&self, base: &str, token: &str) -> Result<Vec<FolderDto>, ApiError> {
+        self.request(base, Some(token), Method::GET, "/api/folders", None)
+            .await
+    }
+
+    pub async fn list_sessions(&self, base: &str, token: &str) -> Result<Vec<SessionDto>, ApiError> {
+        self.request(base, Some(token), Method::GET, "/api/sessions", None)
+            .await
+    }
+
+    pub async fn revoke_session(
+        &self,
+        base: &str,
+        token: &str,
+        session_id: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::DELETE,
+            &format!("/api/sessions/{session_id}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn block_user(
+        &self,
+        base: &str,
+        token: &str,
+        user_id: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::POST,
+            "/api/blocks",
+            Some(serde_json::json!({ "userId": user_id })),
+        )
+        .await
+    }
+
+    pub async fn unblock_user(
+        &self,
+        base: &str,
+        token: &str,
+        user_id: &str,
+    ) -> Result<serde_json::Value, ApiError> {
+        self.request(
+            base,
+            Some(token),
+            Method::DELETE,
+            &format!("/api/blocks/{user_id}"),
+            None,
         )
         .await
     }

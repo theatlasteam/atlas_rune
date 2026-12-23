@@ -10,7 +10,8 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 use crate::api::{
     ApiClient, ApiError, AuthResponse, BackupCodesDto, ChatDto, ClientWsMsg, FeatureFlagDto,
-    LoginOutcome, MessageDto, ServerWsEvent, TotpSetupDto, TwoFactorStatusDto, UserDto,
+    FolderDto, LoginOutcome, MessageDto, ServerWsEvent, SessionDto, TotpSetupDto,
+    TwoFactorStatusDto, UserDto,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,68 @@ pub enum NetCmd {
         chat_id: String,
         body: String,
         client_tag: String,
+        reply_to_id: Option<String>,
+    },
+    EditMessage {
+        base: String,
+        token: String,
+        chat_id: String,
+        message_id: String,
+        body: String,
+    },
+    DeleteMessage {
+        base: String,
+        token: String,
+        chat_id: String,
+        message_id: String,
+    },
+    ToggleReaction {
+        base: String,
+        token: String,
+        chat_id: String,
+        message_id: String,
+        emoji: String,
+        remove: bool,
+    },
+    SearchMessages {
+        base: String,
+        token: String,
+        query: String,
+    },
+    SetChatMuted {
+        base: String,
+        token: String,
+        chat_id: String,
+        muted: bool,
+    },
+    ClearChatHistory {
+        base: String,
+        token: String,
+        chat_id: String,
+    },
+    CreateGroup {
+        base: String,
+        token: String,
+        name: String,
+        member_ids: Vec<String>,
+    },
+    LoadFolders {
+        base: String,
+        token: String,
+    },
+    LoadSessions {
+        base: String,
+        token: String,
+    },
+    RevokeSession {
+        base: String,
+        token: String,
+        session_id: String,
+    },
+    BlockUser {
+        base: String,
+        token: String,
+        user_id: String,
     },
     MarkRead {
         base: String,
@@ -182,8 +245,37 @@ pub enum NetEvent {
         chat_id: String,
         result: Result<MessageDto, ApiError>,
     },
+    MessageEdited {
+        chat_id: String,
+        result: Result<MessageDto, ApiError>,
+    },
+    MessageDeleted {
+        chat_id: String,
+        result: Result<MessageDto, ApiError>,
+    },
+    MessagesSearched(Result<Vec<MessageDto>, ApiError>),
+    ChatMuted {
+        chat_id: String,
+        muted: bool,
+        result: Result<(), ApiError>,
+    },
+    ChatHistoryCleared {
+        chat_id: String,
+        result: Result<(), ApiError>,
+    },
+    FoldersLoaded(Result<Vec<FolderDto>, ApiError>),
+    SessionsLoaded(Result<Vec<SessionDto>, ApiError>),
+    SessionRevoked {
+        session_id: String,
+        result: Result<(), ApiError>,
+    },
+    UserBlocked {
+        user_id: String,
+        result: Result<(), ApiError>,
+    },
     UsersFound(Result<Vec<UserDto>, ApiError>),
     DmCreated(Result<ChatDto, ApiError>),
+    GroupCreated(Result<ChatDto, ApiError>),
     WsStatus(ConnectionState),
     WsEvent(ServerWsEvent),
 }
@@ -495,19 +587,231 @@ async fn run_loop<S, F>(
                 chat_id,
                 body,
                 client_tag,
+                reply_to_id,
             } => {
                 let api = api.clone();
                 let handle = handle.clone();
                 let apply = apply.clone();
                 tokio::spawn(async move {
                     let res = api
-                        .send_message(&base, &token, &chat_id, &body, Some(client_tag))
+                        .send_message(
+                            &base,
+                            &token,
+                            &chat_id,
+                            &body,
+                            Some(client_tag),
+                            reply_to_id.as_deref(),
+                        )
                         .await;
                     dispatch(
                         &handle,
                         &apply,
                         NetEvent::MessageSent {
                             chat_id,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::EditMessage {
+                base,
+                token,
+                chat_id,
+                message_id,
+                body,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.edit_message(&base, &token, &message_id, &body).await;
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::MessageEdited {
+                            chat_id,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::DeleteMessage {
+                base,
+                token,
+                chat_id,
+                message_id,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.delete_message(&base, &token, &message_id).await;
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::MessageDeleted {
+                            chat_id,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::ToggleReaction {
+                base,
+                token,
+                chat_id,
+                message_id,
+                emoji,
+                remove,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let _ = if remove {
+                        api.remove_reaction(&base, &token, &message_id, &emoji).await
+                    } else {
+                        api.add_reaction(&base, &token, &message_id, &emoji).await
+                    };
+                    if let Ok(msgs) = api.list_messages(&base, &token, &chat_id, 50).await {
+                        dispatch(
+                            &handle,
+                            &apply,
+                            NetEvent::MessagesLoaded {
+                                chat_id,
+                                result: Ok(msgs),
+                            },
+                        );
+                    }
+                });
+            }
+            NetCmd::SearchMessages { base, token, query } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.search_messages(&base, &token, &query).await;
+                    dispatch(&handle, &apply, NetEvent::MessagesSearched(res));
+                });
+            }
+            NetCmd::SetChatMuted {
+                base,
+                token,
+                chat_id,
+                muted,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api
+                        .set_chat_muted(&base, &token, &chat_id, muted)
+                        .await
+                        .map(|_| ());
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::ChatMuted {
+                            chat_id,
+                            muted,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::ClearChatHistory {
+                base,
+                token,
+                chat_id,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api
+                        .clear_chat_history(&base, &token, &chat_id)
+                        .await
+                        .map(|_| ());
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::ChatHistoryCleared {
+                            chat_id,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::CreateGroup {
+                base,
+                token,
+                name,
+                member_ids,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.create_group(&base, &token, &name, &member_ids).await;
+                    dispatch(&handle, &apply, NetEvent::GroupCreated(res));
+                });
+            }
+            NetCmd::LoadFolders { base, token } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.list_folders(&base, &token).await;
+                    dispatch(&handle, &apply, NetEvent::FoldersLoaded(res));
+                });
+            }
+            NetCmd::LoadSessions { base, token } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.list_sessions(&base, &token).await;
+                    dispatch(&handle, &apply, NetEvent::SessionsLoaded(res));
+                });
+            }
+            NetCmd::RevokeSession {
+                base,
+                token,
+                session_id,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api
+                        .revoke_session(&base, &token, &session_id)
+                        .await
+                        .map(|_| ());
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::SessionRevoked {
+                            session_id,
+                            result: res,
+                        },
+                    );
+                });
+            }
+            NetCmd::BlockUser {
+                base,
+                token,
+                user_id,
+            } => {
+                let api = api.clone();
+                let handle = handle.clone();
+                let apply = apply.clone();
+                tokio::spawn(async move {
+                    let res = api.block_user(&base, &token, &user_id).await.map(|_| ());
+                    dispatch(
+                        &handle,
+                        &apply,
+                        NetEvent::UserBlocked {
+                            user_id,
                             result: res,
                         },
                     );

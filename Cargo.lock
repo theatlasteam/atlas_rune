@@ -1944,9 +1944,8 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "naga"
-version = "30.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd0dd362bf26c0ffdd143df6da66a25d287e196eff482f117771010b207ad163"
+version = "30.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -3775,8 +3774,8 @@ version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
 dependencies = [
- "foldhash 0.1.5",
- "hashbrown 0.15.5",
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -4757,9 +4756,8 @@ dependencies = [
 
 [[package]]
 name = "wgpu-hal"
-version = "30.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a57452fe453658e141aafdb09de1028afa498805fab518238ddf372a518813ff"
+version = "30.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -5595,13 +5593,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "naga"
-version = "30.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"
-
-[[patch.unused]]
-name = "wgpu-hal"
-version = "30.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=c8424ac797a2a7097a3530607c9ecadef37deec6#c8424ac797a2a7097a3530607c9ecadef37deec6"

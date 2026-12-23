@@ -181,7 +181,104 @@ pub fn new_group_view(s: &State, kit: &Kit) -> El {
                 .color(kit.c.text_base),
         );
 
-    let body = col()
+    let mut selected_row = row().w_full().gap(6.0);
+    for m in &s.group_selected_members {
+        let mid = m.id.clone();
+        let label = if m.name.trim().is_empty() {
+            format!("@{} ×", m.handle)
+        } else {
+            format!("{} ×", m.name)
+        };
+        selected_row = selected_row.child(kit.interactive(
+            el().px(10.0)
+                .py(4.0)
+                .radius(kit.radius.md)
+                .fill(kit.c.border_focus.alpha(0.18))
+                .border(1.0, kit.c.border_focus.alpha(0.45))
+                .focusable(true)
+                .on_press(move |s: &mut State| {
+                    s.group_selected_members.retain(|u| u.id != mid);
+                })
+                .child(text(label).font(kit.ty.caption()).color(kit.c.text_base)),
+        ));
+    }
+
+    let mut search_list = col().gap(4.0).w_full().max_h(180.0).scroll(ScrollSpec {
+        stick_bottom: false,
+    });
+    for user in &s.user_search_results {
+        let already = s.group_selected_members.iter().any(|u| u.id == user.id);
+        let u_clone = user.clone();
+        let display = if user.name.trim().is_empty() {
+            format!("@{}", user.handle)
+        } else {
+            user.name.clone()
+        };
+        let sub = format!("@{}", user.handle);
+        let item = row()
+            .w_full()
+            .px(10.0)
+            .py(6.0)
+            .gap(10.0)
+            .items_center()
+            .justify_between()
+            .radius(kit.radius.md)
+            .fill(if already {
+                kit.c.border_focus.alpha(0.14)
+            } else {
+                kit.c.layer_01
+            })
+            .border(
+                1.0,
+                if already {
+                    kit.c.border_focus
+                } else {
+                    kit.c.border_base
+                },
+            )
+            .focusable(true)
+            .on_press(move |s: &mut State| {
+                if let Some(pos) = s
+                    .group_selected_members
+                    .iter()
+                    .position(|u| u.id == u_clone.id)
+                {
+                    s.group_selected_members.remove(pos);
+                } else {
+                    s.group_selected_members.push(u_clone.clone());
+                }
+            })
+            .child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(avatar_circle(
+                        &display,
+                        false,
+                        30.0,
+                        kit,
+                        s.avatar_cache.get(&user.id),
+                    ))
+                    .child(
+                        col()
+                            .gap(1.0)
+                            .child(text(display).font(type_::BODY).color(kit.c.text_base))
+                            .child(text(sub).font(kit.ty.caption()).color(kit.c.text_muted)),
+                    ),
+            )
+            .child(
+                text(if already { "Added" } else { "Add" })
+                    .font(kit.ty.caption())
+                    .color(if already {
+                        kit.c.border_focus
+                    } else {
+                        kit.c.text_muted
+                    }),
+            );
+        search_list = search_list.child(kit.interactive(item));
+    }
+
+    let mut body = col()
         .w_full()
         .max_w(440.0)
         .gap(14.0)
@@ -240,17 +337,41 @@ pub fn new_group_view(s: &State, kit: &Kit) -> El {
                         .build(kit)
                         .key("new-group-search-btn"),
                 ),
-        )
-        .child(
-            row().w_full().justify_end().child(gradient_button(
-                kit,
-                "new-group-create",
-                t(lang, "newGroup.create"),
-                |s: &mut State| {
-                    s.screen = Screen::Chat;
-                },
-            )),
         );
+
+    if !s.group_selected_members.is_empty() {
+        body = body.child(selected_row);
+    }
+    if !s.user_search_results.is_empty() {
+        body = body.child(search_list);
+    }
+
+    body = body.child(
+        row().w_full().justify_end().child(gradient_button(
+            kit,
+            "new-group-create",
+            t(lang, "newGroup.create"),
+            |s: &mut State| {
+                let name = s.group_name.text.trim().to_string();
+                if name.is_empty() {
+                    return;
+                }
+                let member_ids: Vec<String> = s
+                    .group_selected_members
+                    .iter()
+                    .map(|u| u.id.clone())
+                    .collect();
+                if let (Some(net), Some(tok)) = (&s.net, s.config.auth_token()) {
+                    net.send(NetCmd::CreateGroup {
+                        base: s.config.api_base(),
+                        token: tok.to_string(),
+                        name,
+                        member_ids,
+                    });
+                }
+            },
+        )),
+    );
 
     col()
         .key("screen-new-group")

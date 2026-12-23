@@ -59,8 +59,21 @@ fn push_unique_message(
     msg: MessageDto,
 ) {
     let list = map.entry(chat_id.to_string()).or_default();
-    if !list.iter().any(|m| m.id == msg.id) {
+    if let Some(existing) = list.iter_mut().find(|m| m.id == msg.id) {
+        *existing = msg;
+    } else {
         list.push(msg);
+    }
+}
+
+fn update_chat_preview(s: &mut State, chat_id: &str, msg: &MessageDto, bump_unread: bool) {
+    if let Some(pos) = s.chats.iter().position(|c| c.id == chat_id) {
+        let mut chat = s.chats.remove(pos);
+        chat.last_message = Some(msg.clone());
+        if bump_unread {
+            chat.unread_count += 1;
+        }
+        s.chats.insert(0, chat);
     }
 }
 
@@ -78,6 +91,14 @@ fn apply_net_event(s: &mut State, ev: NetEvent) {
                     token: tok.to_string(),
                 });
                 net.send(NetCmd::LoadChats {
+                    base: s.config.api_base(),
+                    token: tok.to_string(),
+                });
+                net.send(NetCmd::LoadFolders {
+                    base: s.config.api_base(),
+                    token: tok.to_string(),
+                });
+                net.send(NetCmd::LoadSessions {
                     base: s.config.api_base(),
                     token: tok.to_string(),
                 });
@@ -124,6 +145,14 @@ fn apply_net_event(s: &mut State, ev: NetEvent) {
                     token: token.clone(),
                 });
                 net.send(NetCmd::LoadChats {
+                    base: s.config.api_base(),
+                    token: token.clone(),
+                });
+                net.send(NetCmd::LoadFolders {
+                    base: s.config.api_base(),
+                    token: token.clone(),
+                });
+                net.send(NetCmd::LoadSessions {
                     base: s.config.api_base(),
                     token: token.clone(),
                 });
@@ -266,18 +295,71 @@ fn apply_net_event(s: &mut State, ev: NetEvent) {
             chat_id,
             result: Ok(msg),
         } => {
+            update_chat_preview(s, &chat_id, &msg, false);
             push_unique_message(&mut s.messages_by_chat, &chat_id, msg);
+        }
+        NetEvent::MessageEdited {
+            chat_id,
+            result: Ok(msg),
+        }
+        | NetEvent::MessageDeleted {
+            chat_id,
+            result: Ok(msg),
+        } => {
+            push_unique_message(&mut s.messages_by_chat, &chat_id, msg.clone());
+            if let Some(chat) = s.chats.iter_mut().find(|c| c.id == chat_id) {
+                if chat.last_message.as_ref().map(|m| m.id.as_str()) == Some(msg.id.as_str()) {
+                    chat.last_message = Some(msg);
+                }
+            }
+        }
+        NetEvent::MessagesSearched(Ok(msgs)) => {
+            s.msg_search_results = msgs;
+        }
+        NetEvent::ChatMuted {
+            chat_id,
+            muted,
+            result: Ok(()),
+        } => {
+            if let Some(chat) = s.chats.iter_mut().find(|c| c.id == chat_id) {
+                chat.muted = muted;
+            }
+        }
+        NetEvent::ChatHistoryCleared {
+            chat_id,
+            result: Ok(()),
+        } => {
+            s.messages_by_chat.remove(&chat_id);
+            if let Some(chat) = s.chats.iter_mut().find(|c| c.id == chat_id) {
+                chat.last_message = None;
+                chat.unread_count = 0;
+            }
+        }
+        NetEvent::FoldersLoaded(Ok(folders)) => {
+            s.folders = folders;
+        }
+        NetEvent::SessionsLoaded(Ok(sessions)) => {
+            s.sessions = sessions;
+        }
+        NetEvent::SessionRevoked {
+            session_id,
+            result: Ok(()),
+        } => {
+            s.sessions.retain(|sess| sess.id != session_id);
         }
         NetEvent::UsersFound(Ok(users)) => {
             s.user_search_results = users;
         }
-        NetEvent::DmCreated(Ok(chat)) => {
+        NetEvent::DmCreated(Ok(chat)) | NetEvent::GroupCreated(Ok(chat)) => {
             let cid = chat.id.clone();
             if !s.chats.iter().any(|c| c.id == cid) {
                 s.chats.insert(0, chat);
             }
             s.user_search_results.clear();
+            s.group_selected_members.clear();
+            s.group_name = rune::TextEdit::new("");
             s.active_chat_id = Some(cid.clone());
+            s.screen = Screen::Chat;
             if let (Some(net), Some(tok)) = (&s.net, s.config.auth_token()) {
                 net.send(NetCmd::LoadMessages {
                     base: s.config.api_base(),
@@ -292,11 +374,70 @@ fn apply_net_event(s: &mut State, ev: NetEvent) {
         NetEvent::WsEvent(ev) => match ev {
             ServerWsEvent::Message { message } | ServerWsEvent::MessageAck { message, .. } => {
                 let cid = message.chat_id.clone();
+                let mid = message.id.clone();
+                let is_me = s
+                    .current_user
+                    .as_ref()
+                    .map(|u| u.id == message.author_id)
+                    .unwrap_or(false);
+                let is_active = s.active_chat_id.as_deref() == Some(cid.as_str());
+                s.typing_by_chat.remove(&cid);
+                update_chat_preview(s, &cid, &message, !is_me && !is_active);
                 push_unique_message(&mut s.messages_by_chat, &cid, message);
+                if is_active && !is_me {
+                    if let (Some(net), Some(tok)) = (&s.net, s.config.auth_token()) {
+                        net.send(NetCmd::MarkRead {
+                            base: s.config.api_base(),
+                            token: tok.to_string(),
+                            chat_id: cid,
+                            message_id: Some(mid),
+                        });
+                    }
+                }
+            }
+            ServerWsEvent::MessageUpdated { message } => {
+                let cid = message.chat_id.clone();
+                push_unique_message(&mut s.messages_by_chat, &cid, message.clone());
+                if let Some(chat) = s.chats.iter_mut().find(|c| c.id == cid) {
+                    if chat.last_message.as_ref().map(|m| m.id.as_str()) == Some(message.id.as_str()) {
+                        chat.last_message = Some(message);
+                    }
+                }
+            }
+            ServerWsEvent::Presence { user_id, online } => {
+                for chat in &mut s.chats {
+                    if chat.peer_user_id.as_deref() == Some(user_id.as_str()) {
+                        chat.online = online;
+                    }
+                }
+            }
+            ServerWsEvent::Typing { chat_id, user_id, .. } => {
+                let is_me = s
+                    .current_user
+                    .as_ref()
+                    .map(|u| u.id == user_id)
+                    .unwrap_or(false);
+                if !is_me {
+                    s.typing_by_chat.insert(chat_id, user_id);
+                }
+            }
+            ServerWsEvent::Read { chat_id, user_id, .. } => {
+                if s.current_user.as_ref().map(|u| u.id == user_id).unwrap_or(false) {
+                    if let Some(chat) = s.chats.iter_mut().find(|c| c.id == chat_id) {
+                        chat.unread_count = 0;
+                    }
+                }
             }
             ServerWsEvent::ChatCreated { chat } => {
                 if !s.chats.iter().any(|c| c.id == chat.id) {
                     s.chats.insert(0, chat);
+                }
+            }
+            ServerWsEvent::ChatCleared { chat_id } => {
+                s.messages_by_chat.remove(&chat_id);
+                if let Some(chat) = s.chats.iter_mut().find(|c| c.id == chat_id) {
+                    chat.last_message = None;
+                    chat.unread_count = 0;
                 }
             }
             _ => {}

@@ -55,37 +55,43 @@ jobs:
           name: atlas_rune-linux-x86_64
           path: dist/atlas_rune-linux-x86_64.tar.gz
 
-  build-macos:
-    name: Build macOS (${{ matrix.target }})
+  build-apple:
+    name: Build macOS & iOS
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target:
-          - aarch64-apple-darwin
-          - x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package artifact
+      - name: Build macOS (aarch64 & x86_64)
         run: |
           mkdir -p dist
-          cp target/${{ matrix.target }}/release/atlas_rune dist/atlas_rune-${{ matrix.target }}
-          tar -czf dist/atlas_rune-${{ matrix.target }}.tar.gz -C dist atlas_rune-${{ matrix.target }}
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked --target "$target"
+            cp "target/$target/release/atlas_rune" "dist/atlas_rune-$target"
+            tar -czf "dist/atlas_rune-$target.tar.gz" -C dist "atlas_rune-$target"
+          done
+
+      - name: Build iOS (device & simulator)
+        run: |
+          SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)" \
+            cargo build --release --locked --target aarch64-apple-ios
+          cp target/aarch64-apple-ios/release/atlas_rune dist/atlas_rune-aarch64-apple-ios
+          tar -czf dist/atlas_rune-aarch64-apple-ios.tar.gz -C dist atlas_rune-aarch64-apple-ios
+
+          SDKROOT="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            cargo build --release --locked --target aarch64-apple-ios-sim
+          cp target/aarch64-apple-ios-sim/release/atlas_rune dist/atlas_rune-aarch64-apple-ios-sim
+          tar -czf dist/atlas_rune-aarch64-apple-ios-sim.tar.gz -C dist atlas_rune-aarch64-apple-ios-sim
 
       - uses: actions/upload-artifact@v4
         with:
-          name: atlas_rune-${{ matrix.target }}
-          path: dist/atlas_rune-${{ matrix.target }}.tar.gz
+          name: atlas_rune-apple
+          path: dist/atlas_rune-*.tar.gz
 
   build-windows:
     name: Build Windows (x86_64)
@@ -164,42 +170,6 @@ jobs:
           name: atlas_rune-android-${{ matrix.abi }}
           path: dist/atlas_rune-android-${{ matrix.abi }}.tar.gz
 
-  build-ios:
-    name: Build iOS (${{ matrix.target }})
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-ios
-            sdk: iphoneos
-          - target: aarch64-apple-ios-sim
-            sdk: iphonesimulator
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build iOS binary
-        run: |
-          export SDKROOT="$(xcrun --sdk ${{ matrix.sdk }} --show-sdk-path)"
-          cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package artifact
-        run: |
-          mkdir -p dist
-          cp target/${{ matrix.target }}/release/atlas_rune dist/atlas_rune-${{ matrix.target }}
-          tar -czf dist/atlas_rune-${{ matrix.target }}.tar.gz -C dist atlas_rune-${{ matrix.target }}
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: atlas_rune-${{ matrix.target }}
-          path: dist/atlas_rune-${{ matrix.target }}.tar.gz
-
   build-server:
     name: Build Server (Linux x86_64)
     runs-on: ubuntu-latest
@@ -234,10 +204,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - build-linux
-      - build-macos
+      - build-apple
       - build-windows
       - build-android
-      - build-ios
       - build-server
     runs-on: ubuntu-latest
     permissions:

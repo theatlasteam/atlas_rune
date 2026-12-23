@@ -6,7 +6,10 @@ use std::time::Instant;
 
 use rune::{AppHandle, Image, ImageCache, TextEdit};
 
-use crate::api::{ChatDto, FeatureFlagDto, MessageDto, TotpSetupDto, TwoFactorStatusDto, UserDto};
+use crate::api::{
+    ChatDto, FeatureFlagDto, FolderDto, MessageDto, SessionDto, TotpSetupDto, TwoFactorStatusDto,
+    UserDto,
+};
 use crate::config::ServerConfig;
 use crate::i18n::Lang;
 use crate::net::{ConnectionState, NetClient};
@@ -92,7 +95,19 @@ pub struct State {
     pub user_search_results: Vec<UserDto>,
     pub chat_search: TextEdit,
     pub group_name: TextEdit,
+    pub group_selected_members: Vec<UserDto>,
     pub message_draft: TextEdit,
+    pub reply_to_message: Option<MessageDto>,
+    pub editing_message_id: Option<String>,
+    pub selected_message_id: Option<String>,
+    pub typing_by_chat: HashMap<String, String>,
+    pub chat_menu_open: bool,
+    pub msg_search_open: bool,
+    pub msg_search_input: TextEdit,
+    pub msg_search_results: Vec<MessageDto>,
+    pub folders: Vec<FolderDto>,
+    pub active_folder_id: Option<String>,
+    pub sessions: Vec<SessionDto>,
     // Networking & config
     pub config: ServerConfig,
     pub net: Option<NetClient>,
@@ -182,7 +197,19 @@ impl Default for State {
             user_search_results: Vec::new(),
             chat_search: TextEdit::new(""),
             group_name: TextEdit::new(""),
+            group_selected_members: Vec::new(),
             message_draft: TextEdit::new(""),
+            reply_to_message: None,
+            editing_message_id: None,
+            selected_message_id: None,
+            typing_by_chat: HashMap::new(),
+            chat_menu_open: false,
+            msg_search_open: false,
+            msg_search_input: TextEdit::new(""),
+            msg_search_results: Vec::new(),
+            folders: Vec::new(),
+            active_folder_id: None,
+            sessions: Vec::new(),
             config,
             net: None,
             ws_status: ConnectionState::Offline,

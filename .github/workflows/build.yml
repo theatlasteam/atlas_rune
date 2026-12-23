@@ -187,7 +187,7 @@ jobs:
           "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml -o "$OUT/unaligned.apk"
           cp "$OUT/dex/classes.dex" "$OUT/apk/classes.dex"
           cp "$SO_PATH" "$OUT/apk/lib/${{ matrix.abi }}/libatlas_rune.so"
-          (cd "$OUT/apk" && zip -q -r ../unaligned.apk classes.dex "lib/${{ matrix.abi }}/libatlas_rune.so")
+          (cd "$OUT/apk" && zip -q ../unaligned.apk classes.dex && zip -q -0 -r ../unaligned.apk "lib/${{ matrix.abi }}/libatlas_rune.so")
 
           "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 

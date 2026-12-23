@@ -43,7 +43,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .max_connections(20)
         .connect(&cfg.database_url)
         .await?;
-    sqlx::migrate!("./migrations").run(&db).await?;
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.set_ignore_missing(true);
+    migrator.run(&db).await?;
     tracing::info!("database ready, migrations applied");
 
     let compass_user_id = compass::ensure_user(&db).await?;

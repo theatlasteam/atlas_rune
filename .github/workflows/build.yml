@@ -184,7 +184,8 @@ jobs:
 
           "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$OUT/dex" "${D8_INPUTS[@]}"
 
-          "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml -o "$OUT/unaligned.apk"
+          "$BUILD_TOOLS/aapt2" compile --dir android/res -o "$OUT/res.zip"
+          "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml "$OUT/res.zip" -o "$OUT/unaligned.apk"
           cp "$OUT/dex/classes.dex" "$OUT/apk/classes.dex"
           cp "$SO_PATH" "$OUT/apk/lib/${{ matrix.abi }}/libatlas_rune.so"
           (cd "$OUT/apk" && zip -q ../unaligned.apk classes.dex && zip -q -0 -r ../unaligned.apk "lib/${{ matrix.abi }}/libatlas_rune.so")
